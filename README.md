@@ -1,0 +1,217 @@
+# 🥇 XAUUSD Signal Bot v2.0 — High-Winrate Engine
+
+Bot trading signal otomatis untuk **XAU/USD (Gold)** dengan sistem multi-konfirmasi 14 kondisi, dirancang untuk scalping dengan target winrate **65–80%**.
+
+---
+
+## 🗂️ Struktur File
+
+```
+xauusd-bot-v2/
+├── index.js           # Entry point — orkestrasi semua modul
+├── config.js          # Semua parameter & konfigurasi
+├── indicators.js      # Kalkulasi: RSI, StochRSI, EMA, MACD, BB, VWAP, ADX, ATR, Patterns
+├── signalEngine.js    # Engine analisis 14-kondisi + MTF bias
+├── dataFetcher.js     # Fetch OHLCV multi-timeframe (Twelve Data API)
+├── sessionFilter.js   # Filter sesi London/NY
+├── newsFilter.js      # Filter news high-impact (NFP, FOMC, CPI, dll)
+├── riskManager.js     # Position sizing dinamis, trailing SL, daily loss limit
+├── logger.js          # Log sinyal, tracking performa, format laporan
+├── backtester.js      # Backtesting engine historis
+├── telegramBot.js     # Telegram integration + semua command
+├── logs/              # Folder log otomatis (dibuat saat runtime)
+├── package.json
+├── .env.example
+└── README.md
+```
+
+---
+
+## ⚙️ Setup & Instalasi
+
+### 1. Install dependencies
+```bash
+npm install
+```
+
+### 2. Siapkan API Keys
+
+**Twelve Data API** (data harga):
+- Daftar gratis di [twelvedata.com](https://twelvedata.com)
+- Plan Free: 800 request/hari
+- Rekomendasi: Plan Basic ($8/mo) = 8.000 req/hari untuk scan tiap 5 menit
+
+**Telegram Bot**:
+1. Chat [@BotFather](https://t.me/BotFather) → `/newbot`
+2. Copy token yang diberikan
+3. Dapatkan Chat ID via [@userinfobot](https://t.me/userinfobot)
+
+### 3. Buat file `.env`
+```bash
+cp .env.example .env
+# Edit .env dan isi ketiga variabel
+```
+
+### 4. Jalankan
+```bash
+npm start
+```
+
+---
+
+## 🤖 Telegram Commands
+
+| Command      | Fungsi |
+|--------------|--------|
+| `/start`     | Subscribe & tampilkan panduan |
+| `/scan`      | Scan sinyal manual sekarang |
+| `/status`    | Lihat status indikator terkini |
+| `/stats`     | Statistik performa hari ini |
+| `/backtest`  | Jalankan backtest historis |
+| `/sessions`  | Jadwal sesi trading (UTC & WIB) |
+| `/help`      | Panduan lengkap |
+| `/stop`      | Berhenti berlangganan |
+
+---
+
+## 📐 Sistem Sinyal — 14 Kondisi
+
+### LONG Setup (min 8/14 harus terpenuhi)
+| # | Kondisi | Bobot |
+|---|---------|-------|
+| 1 | RSI ≤ 35 (oversold/exiting) | Tinggi |
+| 2 | Stochastic RSI ≤ 30 | Tinggi |
+| 3 | StochRSI K cross D ke atas | Tinggi |
+| 4 | Harga close > EMA9 & EMA21 | Wajib |
+| 5 | Harga close > VWAP | Tinggi |
+| 6 | RSI bergerak naik (momentum) | Tinggi |
+| 7 | MACD histogram naik & positif | Medium |
+| 8 | %B Bollinger Bands ≤ 0.3 (dekat lower) | Medium |
+| 9 | Volume ≥ 1.2x rata-rata | Medium |
+| 10 | Candlestick pattern bullish | Medium |
+| 11 | MTF (15M) tidak bearish | Medium |
+| 12 | HTF (1H) tidak bearish | Tinggi |
+| 13 | ADX ≥ 25 (trending) | Tinggi |
+| 14 | Tidak dekat resistance round number | Medium |
+
+### SHORT Setup (kebalikan LONG)
+Semua kondisi dibalik untuk setup bearish.
+
+---
+
+## 🔍 Filter Multi-Layer
+
+### 1. Session Filter
+Hanya trading saat:
+- 🟢 **London Session** (07:00–12:00 UTC | 14:00–19:00 WIB)
+- 🔥 **London-NY Overlap** (12:00–15:00 UTC | 19:00–22:00 WIB) ← Terbaik
+- 🟢 **New York Session** (15:00–20:00 UTC | 22:00–03:00 WIB)
+- ❌ **Asia Session** (00:00–07:00 UTC) — diblokir
+
+### 2. News Filter
+- Otomatis blokir ±30 menit dari event high-impact: NFP, FOMC, CPI, GDP, dll
+- Data dari Forex Factory JSON API (update otomatis)
+
+### 3. Risk Protection
+- Stop trading jika daily loss ≥ 3%
+- Stop trading jika 3 loss berturut-turut
+- Reset otomatis keesokan harinya
+
+### 4. Market Condition
+- ADX < 20 (ranging) + tidak ada crossover = skip
+- Bollinger Bands squeeze = tunggu breakout
+- ATR terlalu kecil = volatilitas rendah, skip
+
+---
+
+## 💰 Risk Management
+
+| Parameter | Nilai |
+|-----------|-------|
+| Risk per trade | 1.5% (konfigurasi: 1–2%) |
+| SL Method | ATR-based × 1.5 + Swing Low/High |
+| TP1 | Risk:Reward 1:1 |
+| TP2 | Risk:Reward 1:2 |
+| TP3 | Risk:Reward 1:3 |
+| Trailing Stop | Aktif setelah TP1 (berbasis EMA9) |
+| Daily Loss Limit | 3% |
+| Max Consecutive Loss | 3 trade |
+
+---
+
+## 📊 Output Sinyal Telegram
+
+```
+🟢🟢 XAUUSD LONG SIGNAL 🟢🟢
+🕐 TF: 5m  |  📍 Sesi: London-NY Overlap
+📅 2026-04-16T13:30:00
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+💰 Entry:     2650.50
+🛑 Stop Loss: 2644.20  (Risk: 6.30 pts)
+
+🎯 TP1: 2656.80  (RR 1:1)
+🎯 TP2: 2663.10  (RR 1:2)
+🎯 TP3: 2669.40  (RR 1:3)
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📊 Indicators
+RSI (14):       28.5
+StochRSI K/D:   18.2 / 15.6
+EMA 9/21/50:    2649.10 / 2647.30 / 2641.50
+VWAP:           2648.20
+MACD Hist:      0.0045
+BB Upper/Lower: 2662.00 / 2636.00
+ADX:            31.2 (+DI: 24.1 / -DI: 18.7)
+Volume:         1.8x avg 🔔 SPIKE!
+ATR:            4.20
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+🌐 Multi-Timeframe
+HTF (1H):  BULLISH 📈
+MTF (15M): BULLISH 📈
+Pattern:   BullishEngulfing 📈
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+🔥 Confidence: High
+Kondisi: ████████████░░ 12/14
+
+📝 Alasan:
+  • RSI 28.5 ≤ 35
+  • StochRSI K: 18.2 (oversold)
+  • Close 2650.50 > EMA9 & EMA21
+  • Close > VWAP 2648.20
+  • RSI naik dari 24.1 → 28.5
+  • Volume ratio: 1.8x avg
+```
+
+---
+
+## 🎯 Target Winrate
+
+| Kondisi | Estimasi Winrate |
+|---------|-----------------|
+| Semua filter aktif, min 8/14 kondisi | **65–75%** |
+| High Confidence saja (semua 14/14) | **72–80%** |
+| Tanpa session/news filter | 50–60% |
+
+> 💡 **Tips:** Fokus pada sinyal **High Confidence** selama **London-NY Overlap** untuk hasil optimal.
+
+---
+
+## ⚙️ Konfigurasi Lanjutan
+
+Edit `config.js`:
+- `TIMEFRAME` → `"5m"` atau `"15m"`
+- `MIN_SIGNAL_CONFIDENCE` → `"Low"` | `"Medium"` | `"High"`
+- `SESSION_FILTER_ENABLED` → `true/false`
+- `NEWS_FILTER_ENABLED` → `true/false`
+- `RISK_PERCENT` → 1–2%
+- `MAX_DAILY_LOSS_PERCENT` → threshold stop trading
+- `SCAN_INTERVAL_MS` → interval scan otomatis
+
+---
+
+## ⚠️ Disclaimer
+
+Bot ini hanya untuk **edukasi dan penelitian**. Selalu lakukan analisis mandiri, kelola risiko dengan ketat, dan pahami bahwa trading selalu mengandung risiko kerugian. Past performance tidak menjamin hasil di masa depan.

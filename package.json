@@ -1,0 +1,35 @@
+{
+  "name": "xauusd-signal-bot-v2",
+  "version": "2.0.0",
+  "description": "XAUUSD High-Winrate Signal Bot — RSI + StochRSI + EMA + MACD + BB + VWAP + ADX + MTF + Session + News Filter",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "backtest": "node -e \"require('./backtester-cli.js')\""
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "express": "^5.2.1"
+  },
+  "keywords": [
+    "xauusd",
+    "gold",
+    "trading",
+    "signal",
+    "telegram",
+    "bot",
+    "rsi",
+    "ema",
+    "macd",
+    "vwap",
+    "adx",
+    "scalping"
+  ],
+  "license": "MIT",
+  "author": "",
+  "type": "commonjs"
+}
