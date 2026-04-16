@@ -1,7 +1,7 @@
 // ================================================================
-// signalEngine.js — Engine sinyal v2.0 dengan full konfirmasi
+// signalEngine.js — Engine sinyal v3.0 dengan SMC Integration
 // RSI + Stochastic RSI + EMA Crossover + MACD + Bollinger Bands +
-// VWAP + ADX + Volume + Candlestick Pattern + MTF Analysis
+// VWAP + ADX + Volume + Candlestick Pattern + MTF Analysis + SMC
 // ================================================================
 
 const config = require("./config");
@@ -22,7 +22,17 @@ const {
   findNearestRoundLevel,
   isNearKeyLevel,
   calculateHistoricalVolatility,
+  findSwingsDetailed,
+  detectBOS,
+  detectChoCh,
 } = require("./indicators");
+
+const {
+  detectFVG,
+  detectOrderBlock,
+  LiquidityZoneManager,
+  analyzeSMC,
+} = require("./smcEngine");
 
 const {
   calculateDynamicSL,
@@ -210,6 +220,20 @@ function analyzeSignal(primaryCandles, mtfCandles = null, htfCandles = null) {
   const swingLow       = findSwingLow(primaryCandles, config.SWING_LOOKBACK);
   const swingHigh      = findSwingHigh(primaryCandles, config.SWING_LOOKBACK);
 
+  // ── 9. SMC Analysis ──────────────────────────────────────
+  const smcAnalysis = analyzeSMC(primaryCandles);
+  const smcZones = smcAnalysis.zones || [];
+  const inSMCZone = smcZones.length > 0 && smcZones.some(z => {
+    const minPrice = Math.min(z.topPrice, z.bottomPrice);
+    const maxPrice = Math.max(z.topPrice, z.bottomPrice);
+    return price >= minPrice && price <= maxPrice;
+  });
+  const nearestSMCZone = smcZones.length > 0 ? smcZones.reduce((nearest, zone) => {
+    const zoneMid = (zone.topPrice + zone.bottomPrice) / 2;
+    const dist = Math.abs(price - zoneMid);
+    return dist < nearest.distance ? { zone, distance: dist } : nearest;
+  }, { distance: Infinity }) : null;
+
   // ──────────────────────────────────────────────────────────
   //  LONG SETUP EVALUATION
   // ──────────────────────────────────────────────────────────
@@ -286,6 +310,11 @@ function analyzeSignal(primaryCandles, mtfCandles = null, htfCandles = null) {
         met:   !nearResistance,
         desc:  nearResistance ? `⚠️ Dekat resistance ${roundResistance}` : "Aman dari resistance",
       },
+      {
+        label: "SMC Zone Alignment (OB/FVG)",
+        met:   inSMCZone || (nearestSMCZone && nearestSMCZone.distance < atr),
+        desc:  inSMCZone ? `Price dalam SMC zone` : (nearestSMCZone ? `Dekat zone ${nearestSMCZone.zone.type}` : "Tidak ada zone terdekat"),
+      },
     ];
 
     const confidence = calcConfidence(conditions);
@@ -340,6 +369,21 @@ function analyzeSignal(primaryCandles, mtfCandles = null, htfCandles = null) {
       roundSupport,
       roundResistance,
       historicalVol: hv,
+      // SMC Integration
+      smc: {
+        swings: smcAnalysis.swings.slice(-5).map(s => ({ type: s.type, price: fmt(s.price), strength: fmt(s.strength) })),
+        bosTriggered: smcAnalysis.bos.triggered,
+        fvgCount: smcAnalysis.fvgs.length,
+        obExists: smcAnalysis.ob !== null,
+        zones: smcZones.slice(0, 3).map(z => ({
+          type: z.type,
+          top: fmt(z.topPrice),
+          bottom: fmt(z.bottomPrice),
+          size: fmt(Math.abs(z.topPrice - z.bottomPrice)),
+        })),
+        inZone: inSMCZone,
+        nearestZoneDistance: nearestSMCZone ? fmt(nearestSMCZone.distance) : null,
+      },
       time: candle.time || new Date().toISOString(),
     };
   }
@@ -420,6 +464,11 @@ function analyzeSignal(primaryCandles, mtfCandles = null, htfCandles = null) {
         met:   !nearSupport,
         desc:  nearSupport ? `⚠️ Dekat support ${roundSupport}` : "Aman dari support",
       },
+      {
+        label: "SMC Zone Alignment (OB/FVG)",
+        met:   inSMCZone || (nearestSMCZone && nearestSMCZone.distance < atr),
+        desc:  inSMCZone ? `Price dalam SMC zone` : (nearestSMCZone ? `Dekat zone ${nearestSMCZone.zone.type}` : "Tidak ada zone terdekat"),
+      },
     ];
 
     const confidence = calcConfidence(conditions);
@@ -473,6 +522,21 @@ function analyzeSignal(primaryCandles, mtfCandles = null, htfCandles = null) {
       roundSupport,
       roundResistance,
       historicalVol: hv,
+      // SMC Integration - SHORT variant
+      smc: {
+        swings: smcAnalysis.swings.slice(-5).map(s => ({ type: s.type, price: fmt(s.price), strength: fmt(s.strength) })),
+        bosTriggered: smcAnalysis.bos.triggered,
+        fvgCount: smcAnalysis.fvgs.length,
+        obExists: smcAnalysis.ob !== null,
+        zones: smcZones.slice(0, 3).map(z => ({
+          type: z.type,
+          top: fmt(z.topPrice),
+          bottom: fmt(z.bottomPrice),
+          size: fmt(Math.abs(z.topPrice - z.bottomPrice)),
+        })),
+        inZone: inSMCZone,
+        nearestZoneDistance: nearestSMCZone ? fmt(nearestSMCZone.distance) : null,
+      },
       time: candle.time || new Date().toISOString(),
     };
   }

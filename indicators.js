@@ -399,6 +399,195 @@ function calculateHistoricalVolatility(closes, period = 20) {
   return parseFloat((hv * 100).toFixed(2));
 }
 
+// ══════════════════════════════════════════════════════════════
+//  SMC — SMART MONEY CONCEPT FUNCTIONS
+// ══════════════════════════════════════════════════════════════
+
+// ──────────────────────────────────────────────────────────────
+//  SWING DETECTION (Fractal 5-bar)
+// ──────────────────────────────────────────────────────────────
+/**
+ * Detect swing highs dan swing lows menggunakan fraktal 5-bar logic
+ * Swing High: n candles di kiri & kanan memiliki high lebih rendah
+ * Swing Low: n candles di kiri & kanan memiliki low lebih tinggi
+ * 
+ * @param {object[]} candles - Array candle dengan {time, high, low, close}
+ * @param {number} n - Jumlah candles di left & right untuk validasi (default: 2 = 5-bar fractal)
+ * @returns {object[]} Array swings dengan {type, price, index, time, strength}
+ */
+function findSwingsDetailed(candles, n = 2) {
+  const swings = [];
+  
+  if (candles.length < 2 * n + 1) {
+    return swings; // Butuh minimal 5 candle untuk fraktal 5-bar
+  }
+
+  // Iterasi dari candle ke-n hingga sebelum n terakhir
+  for (let i = n; i < candles.length - n; i++) {
+    const current = candles[i];
+    
+    // ── CHECK SWING HIGH ──────────────────────────────
+    const isSwingHigh = 
+      current.high >= candles[i - 1].high &&
+      current.high >= candles[i + 1].high &&
+      current.high > Math.max(...candles.slice(i - n, i).map(c => c.high)) &&
+      current.high > Math.max(...candles.slice(i + 1, i + n + 1).map(c => c.high));
+    
+    if (isSwingHigh) {
+      const leftHighs = candles.slice(i - n, i).map(c => c.high);
+      const rightHighs = candles.slice(i + 1, i + n + 1).map(c => c.high);
+      const strength = current.high - Math.max(Math.max(...leftHighs), Math.max(...rightHighs));
+      
+      swings.push({
+        type: "HIGH",
+        price: current.high,
+        index: i,
+        time: current.time,
+        strength: parseFloat(strength.toFixed(2)),
+      });
+    }
+
+    // ── CHECK SWING LOW ───────────────────────────────
+    const isSwingLow = 
+      current.low <= candles[i - 1].low &&
+      current.low <= candles[i + 1].low &&
+      current.low < Math.min(...candles.slice(i - n, i).map(c => c.low)) &&
+      current.low < Math.min(...candles.slice(i + 1, i + n + 1).map(c => c.low));
+    
+    if (isSwingLow) {
+      const leftLows = candles.slice(i - n, i).map(c => c.low);
+      const rightLows = candles.slice(i + 1, i + n + 1).map(c => c.low);
+      const strength = Math.min(Math.min(...leftLows), Math.min(...rightLows)) - current.low;
+      
+      swings.push({
+        type: "LOW",
+        price: current.low,
+        index: i,
+        time: current.time,
+        strength: parseFloat(strength.toFixed(2)),
+      });
+    }
+  }
+
+  return swings;
+}
+
+// ──────────────────────────────────────────────────────────────
+//  BREAK OF STRUCTURE (BOS) DETECTION
+// ──────────────────────────────────────────────────────────────
+/**
+ * Deteksi Break of Structure - saat harga (close body) menembus swing point
+ * Bullish BOS: Close > Swing High terakhir (dalam uptrend)
+ * Bearish BOS: Close < Swing Low terakhir (dalam downtrend)
+ * 
+ * @param {object[]} candles - Array candle
+ * @param {object[]} swings - Array swings dari findSwingsDetailed()
+ * @returns {object} {triggered, bosType, price, swingPrice, index, time}
+ */
+function detectBOS(candles, swings) {
+  const current = candles[candles.length - 1];
+  
+  if (swings.length < 2) {
+    return { triggered: false, type: null };
+  }
+
+  // Ambil 2 swing terakhir untuk menentukan trend
+  const lastSwing = swings[swings.length - 1];
+  const secondLastSwing = swings[swings.length - 2];
+
+  // Pisahkan swings by type
+  const highSwings = swings.filter(s => s.type === "HIGH");
+  const lowSwings = swings.filter(s => s.type === "LOW");
+
+  // ── BULLISH BOS ──────────────────────────────────
+  if (lastSwing.type === "LOW" && highSwings.length > 0) {
+    const lastHighSwing = highSwings[highSwings.length - 1];
+    if (current.close > lastHighSwing.price) {
+      return {
+        triggered: true,
+        type: "BULLISH_BOS",
+        currentPrice: current.close,
+        boSPrice: lastHighSwing.price,
+        boSIndex: lastHighSwing.index,
+        boSTime: lastHighSwing.time,
+        currentIndex: candles.length - 1,
+        currentTime: current.time,
+      };
+    }
+  }
+
+  // ── BEARISH BOS ──────────────────────────────────
+  if (lastSwing.type === "HIGH" && lowSwings.length > 0) {
+    const lastLowSwing = lowSwings[lowSwings.length - 1];
+    if (current.close < lastLowSwing.price) {
+      return {
+        triggered: true,
+        type: "BEARISH_BOS",
+        currentPrice: current.close,
+        boSPrice: lastLowSwing.price,
+        boSIndex: lastLowSwing.index,
+        boSTime: lastLowSwing.time,
+        currentIndex: candles.length - 1,
+        currentTime: current.time,
+      };
+    }
+  }
+
+  return { triggered: false, type: null };
+}
+
+// ──────────────────────────────────────────────────────────────
+//  CHANGE OF CHARACTER (ChoCh) DETECTION
+// ──────────────────────────────────────────────────────────────
+/**
+ * Deteksi Change of Character - saat tren berbalik
+ * Terjadi setelah BOS -> swing baru terbentuk dengan arah berlawanan
+ * 
+ * @param {object[]} candles - Array candle
+ * @param {object[]} swings - Array swings
+ * @param {string} previousTrend - "UP" atau "DOWN"
+ * @returns {object} {detected, newTrend, confirmingSwing}
+ */
+function detectChoCh(candles, swings, previousTrend) {
+  if (swings.length < 3) {
+    return { detected: false, newTrend: previousTrend };
+  }
+
+  const lastSwing = swings[swings.length - 1];
+  const secondLast = swings[swings.length - 2];
+  const thirdLast = swings[swings.length - 3];
+
+  // ── UPTREND CHOCH (Berbalik jadi downtrend) ──────
+  if (previousTrend === "UP" && lastSwing.type === "HIGH" && 
+      secondLast.type === "LOW" && thirdLast.type === "HIGH") {
+    // ChoCh confirmed jika low swing terbaru lebih rendah dari low sebelumnya
+    if (secondLast.price < thirdLast.price && lastSwing.price > secondLast.price) {
+      return {
+        detected: true,
+        newTrend: "DOWN",
+        confirmingHighSwing: lastSwing,
+        description: "ChoCh dari UP ke DOWN - High baru lebih rendah",
+      };
+    }
+  }
+
+  // ── DOWNTREND CHOCH (Berbalik jadi uptrend) ────────
+  if (previousTrend === "DOWN" && lastSwing.type === "LOW" && 
+      secondLast.type === "HIGH" && thirdLast.type === "LOW") {
+    // ChoCh confirmed jika high swing terbaru lebih tinggi dari high sebelumnya
+    if (secondLast.price > thirdLast.price && lastSwing.price < secondLast.price) {
+      return {
+        detected: true,
+        newTrend: "UP",
+        confirmingLowSwing: lastSwing,
+        description: "ChoCh dari DOWN ke UP - Low baru lebih tinggi",
+      };
+    }
+  }
+
+  return { detected: false, newTrend: previousTrend };
+}
+
 module.exports = {
   calculateEMA,
   calculateRSI,
@@ -417,4 +606,8 @@ module.exports = {
   findNearestRoundLevel,
   isNearKeyLevel,
   calculateHistoricalVolatility,
+  // New SMC functions
+  findSwingsDetailed,
+  detectBOS,
+  detectChoCh,
 };
