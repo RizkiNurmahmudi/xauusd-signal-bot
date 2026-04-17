@@ -127,6 +127,87 @@ function formatBlockedMessage(type, reason) {
   return `${icons[type] || "⛔"} *Trading Diblokir*\n\n_${reason}_`;
 }
 
+/**
+ * Format pesan QUICK SCAN — Analisa Cepat SMC + RSI
+ */
+function formatQuickScanMessage(result, timeframe) {
+  const tf = timeframe || config.TIMEFRAME;
+  const timestamp = new Date().toISOString();
+  
+  // Tentukan signal emoji dan arah
+  let signalText = "⏸ NEUTRAL";
+  let signalEmoji = "⏸";
+  
+  if (result.smcSignal === "BUY_AT_ZONE") {
+    signalText = "🟢 BUY ZONE";
+    signalEmoji = "🟢";
+  } else if (result.smcSignal === "SELL_AT_ZONE") {
+    signalText = "🔴 SELL ZONE";
+    signalEmoji = "🔴";
+  }
+  
+  // RSI confluence
+  let rsiConfluence = "❌ No confirmation";
+  if (result.rsi !== null) {
+    if (result.smcSignal === "BUY_AT_ZONE" && result.rsi < 50) {
+      rsiConfluence = "✅ RSI Bullish Confluence";
+    } else if (result.smcSignal === "SELL_AT_ZONE" && result.rsi > 50) {
+      rsiConfluence = "✅ RSI Bearish Confluence";
+    } else if (result.rsi < 30) {
+      rsiConfluence = "⚠️ RSI Oversold";
+    } else if (result.rsi > 70) {
+      rsiConfluence = "⚠️ RSI Overbought";
+    }
+  }
+  
+  // Build message
+  let msg = `${signalEmoji}${signalEmoji} *XAUUSD QUICK SCAN ${signalText}*${signalEmoji}${signalEmoji}
+🕐 TF: \`${tf}\`
+📅 \`${timestamp}\`
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📍 *SMC Analysis*
+Signal: \`${result.smcSignal}\`
+Confidence: \`${result.smcConfidence}%\`
+Zones: \`${result.totalZones} zone(s)\``;
+
+  // Add FVG info jika ada
+  if (result.fvgs && result.fvgs.length > 0) {
+    const fvgList = result.fvgs.slice(0, 3).map((f, i) => 
+      `  ${i+1}. ${f.type} — Gap: \`${f.gapSize}\` pts`
+    ).join("\n");
+    msg += `\n\n📊 *Fair Value Gaps*\n${fvgList}`;
+  }
+  
+  // Add OB info jika ada
+  if (result.ob) {
+    msg += `\n\n🔐 *Order Block*\nType: \`${result.ob.type}\`\nPrice Range: \`${result.ob.bottomPrice} - ${result.ob.topPrice}\``;
+  }
+  
+  msg += `\n\n━━━━━━━━━━━━━━━━━━━━━━━━
+📈 *RSI Analysis (Period ${result.rsiPeriod})*
+RSI Value: \`${result.rsi}\`
+${rsiConfluence}
+Stochastic RSI K: \`${result.stochK}\`
+Stochastic RSI D: \`${result.stochD}\`
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📐 *Price Levels*
+Current Price: \`${result.currentPrice}\``;
+
+  if (result.swingLow !== null) msg += `\nSwing Low: \`${result.swingLow}\``;
+  if (result.swingHigh !== null) msg += `\nSwing High: \`${result.swingHigh}\``;
+
+  msg += `\n\n━━━━━━━━━━━━━━━━━━━━━━━━
+💡 *Summary*\nSMC: \`${result.smcSignal}\`
+RSI: \`${result.rsiStatus}\`
+Overall: \`${result.overallSignal}\`
+
+_Use this scan for quick confluence checks before entering trades._`;
+
+  return msg;
+}
+
 // ──────────────────────────────────────────────────────────────
 //  KIRIM PESAN
 // ──────────────────────────────────────────────────────────────
@@ -195,6 +276,14 @@ async function broadcastDailyReport() {
   console.log("[Bot] Daily report terkirim.");
 }
 
+/**
+ * Kirim quick scan hasil ke satu chat
+ */
+async function sendQuickScan(chatId, result, timeframe) {
+  const msg = formatQuickScanMessage(result, timeframe);
+  await sendMessage(chatId, msg);
+}
+
 // ──────────────────────────────────────────────────────────────
 //  POLLING & COMMANDS
 // ──────────────────────────────────────────────────────────────
@@ -234,6 +323,7 @@ async function processUpdates(onCommand) {
           `🔬 _Sistem multi-konfirmasi dengan 14 kondisi per sinyal_\n\n` +
           `*📋 Commands:*\n` +
           `/scan — Scan sinyal sekarang\n` +
+          `/quickscan — Scan cepat (SMC + RSI)\n` +
           `/status — Status indikator terkini\n` +
           `/stats — Statistik performa hari ini\n` +
           `/backtest — Jalankan backtest\n` +
@@ -293,6 +383,7 @@ async function processUpdates(onCommand) {
 
       case "/scan":
       case "/status":
+      case "/quickscan":
       case "/backtest":
         if (typeof onCommand === "function") {
           onCommand({
@@ -323,8 +414,10 @@ module.exports = {
   broadcastSignal,
   broadcastDailyReport,
   sendStatus,
+  sendQuickScan,
   processUpdates,
   subscribedChats,
   formatSignalMessage,
   formatNoTradeMessage,
+  formatQuickScanMessage,
 };

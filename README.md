@@ -1,8 +1,19 @@
+---
+title: XAUUSD Bot V2
+emoji: 📈
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+pinned: false
+---
+
 # 🥇 XAUUSD Signal Bot v3.0 — SMC + High-Winrate Engine
 
 Bot trading signal otomatis untuk **XAU/USD (Gold)** dengan sistem **Smart Money Concept (SMC)** + multi-konfirmasi 15 kondisi, dirancang untuk scalping dengan target winrate **65–80%**.
 
 **NEW in v3.0**: Integrasi penuh Smart Money Concept (Swing Detection, BOS, FVG, Order Blocks, Zone Management)
+
+**NEW in v3.1**: `/quickscan` command untuk analisa cepat SMC + RSI tanpa memproses 14 kondisi penuh
 
 ---
 
@@ -73,16 +84,17 @@ npm start
 
 ## 🤖 Telegram Commands
 
-| Command      | Fungsi |
-|--------------|--------|
-| `/start`     | Subscribe & tampilkan panduan |
-| `/scan`      | Scan sinyal manual sekarang |
-| `/status`    | Lihat status indikator terkini |
-| `/stats`     | Statistik performa hari ini |
-| `/backtest`  | Jalankan backtest historis |
-| `/sessions`  | Jadwal sesi trading (UTC & WIB) |
-| `/help`      | Panduan lengkap |
-| `/stop`      | Berhenti berlangganan |
+| Command        | Fungsi |
+|----------------|--------|
+| `/start`       | Subscribe & tampilkan panduan |
+| `/scan`        | Scan sinyal manual 14-kondisi penuh |
+| `/quickscan`   | ⚡ Scan cepat: SMC + RSI analysis |
+| `/status`      | Lihat status indikator terkini |
+| `/stats`       | Statistik performa hari ini |
+| `/backtest`    | Jalankan backtest historis |
+| `/sessions`    | Jadwal sesi trading (UTC & WIB) |
+| `/help`        | Panduan lengkap |
+| `/stop`        | Berhenti berlangganan |
 
 ---
 
@@ -222,6 +234,70 @@ Hanya trading saat:
   "nearestZoneDistance": 0.15
 }
 ```
+
+---
+
+---
+
+## ⚡ Quick Scan Feature — Fast SMC + RSI Analysis
+
+### Apa itu Quick Scan?
+`/quickscan` command memberikan analisa **cepat** fokus pada **Smart Money Concept + RSI** tanpa perlu menghitung semua 14 kondisi teknikal. Perfect untuk:
+- ✅ Mengecek confluence cepat sebelum entry
+- ✅ Memvalidasi setup saat news atau volatilitas tinggi
+- ✅ Analisa zona FVG & Order Block real-time
+- ✅ RSI divergence checking
+
+### Output Quick Scan
+```
+⚡⚡ XAUUSD QUICK SCAN 🟢 BUY ZONE ⚡⚡
+🕐 TF: 5m
+📅 2026-04-16T13:30:45
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📍 SMC Analysis
+Signal: BUY_AT_ZONE
+Confidence: 75%
+Zones: 2 zone(s)
+
+📊 Fair Value Gaps
+  1. BULLISH_FVG — Gap: 3.50 pts
+  2. BULLISH_FVG — Gap: 2.80 pts
+
+🔐 Order Block
+Type: BULLISH_OB
+Price Range: 2641.20 - 2643.50
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📈 RSI Analysis (Period 14)
+RSI Value: 32.5
+✅ RSI Bullish Confluence
+Stochastic RSI K: 18.2
+Stochastic RSI D: 15.6
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📐 Price Levels
+Current Price: 2650.50
+Swing Low: 2640.20
+Swing High: 2660.80
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+💡 Summary
+SMC: BUY_AT_ZONE
+RSI: Bullish Bias
+Overall: 🟢 BULLISH CONFLUENCE
+
+_Use this scan for quick confluence checks before entering trades._
+```
+
+### Quick Scan vs Full Scan
+| Aspek | `/scan` | `/quickscan` |
+|-------|---------|--------------|
+| Kondisi | 14 teknikal + SMC | Fokus: SMC + RSI |
+| Processing | ~2 detik | <1 detik |
+| Output | Lengkap + Entry/SL/TP | Ringkas, untuk confluence |
+| Use Case | Auto-signal setiap interval | Manual confluence check |
+| Accuracy | Lebih tinggi signal | Cepat validasi setup |
 
 ---
 

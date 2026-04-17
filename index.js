@@ -123,6 +123,101 @@ async function runScan(targetChatId = null) {
 }
 
 // ──────────────────────────────────────────────────────────────
+//  QUICK SCAN — Analisa Cepat SMC + RSI
+// ──────────────────────────────────────────────────────────────
+
+async function quickScan(targetChatId) {
+  console.log(`[QuickScan @${targetChatId}] Memulai scan cepat SMC + RSI...`);
+
+  try {
+    // ── Fetch data ──────────────────────────────────────────
+    const primary = await fetchCandles(config.SYMBOL, config.TIMEFRAME, 100);
+    
+    if (!primary || primary.length < 20) {
+      await sendMessage(targetChatId, `⚠️ *Quick Scan Error*\n_Data tidak cukup untuk analisis._`);
+      return null;
+    }
+
+    // ── Import SMC functions ────────────────────────────────
+    const { analyzeSMC } = require("./smcEngine");
+    const { calculateRSI, calculateStochasticRSI } = require("./indicators");
+
+    // ── Analisis SMC pada primary timeframe ──────────────────
+    const smcResult = analyzeSMC(primary);
+
+    // ── Hitung RSI ──────────────────────────────────────────
+    const closePrices = primary.map(c => c.close);
+    const rsiValues = calculateRSI(closePrices, config.RSI_PERIOD);
+    const rsi = rsiValues.length > 0 ? parseFloat(rsiValues[rsiValues.length - 1].toFixed(2)) : null;
+    
+    // ── Hitung Stochastic RSI ───────────────────────────────
+    const stochResult = calculateStochasticRSI(closePrices, config.RSI_PERIOD, 14);
+    const stochK = stochResult.k.length > 0 ? parseFloat(stochResult.k[stochResult.k.length - 1].toFixed(2)) : null;
+    const stochD = stochResult.d.length > 0 ? parseFloat(stochResult.d[stochResult.d.length - 1].toFixed(2)) : null;
+
+    // ── Tentukan RSI status ─────────────────────────────────
+    let rsiStatus = "–";
+    if (rsi !== null) {
+      if (rsi < 30) rsiStatus = "Oversold";
+      else if (rsi > 70) rsiStatus = "Overbought";
+      else if (rsi < 50) rsiStatus = "Bearish Bias";
+      else rsiStatus = "Bullish Bias";
+    }
+
+    // ── Tentukan overall signal ─────────────────────────────
+    let overallSignal = "NEUTRAL";
+    if (smcResult.signal === "BUY_AT_ZONE" && rsi && rsi < 50) {
+      overallSignal = "🟢 BULLISH CONFLUENCE";
+    } else if (smcResult.signal === "SELL_AT_ZONE" && rsi && rsi > 50) {
+      overallSignal = "🔴 BEARISH CONFLUENCE";
+    } else if (smcResult.signal !== "NONE") {
+      overallSignal = "⚠️ POSSIBLE";
+    }
+
+    // ── Ambil swing levels ──────────────────────────────────
+    const { findSwingLow, findSwingHigh } = require("./indicators");
+    const swingLow = findSwingLow(primary.map(c => c.low), 10);
+    const swingHigh = findSwingHigh(primary.map(c => c.high), 10);
+
+    // ── Compile result ──────────────────────────────────────
+    const result = {
+      smcSignal: smcResult.signal || "NONE",
+      smcConfidence: smcResult.confidence || 0,
+      totalZones: (smcResult.zones || []).length,
+      fvgs: (smcResult.fvgs || []).map(f => ({
+        type: f.type,
+        gapSize: f.gapSize,
+        topPrice: f.topPrice,
+        bottomPrice: f.bottomPrice,
+      })),
+      ob: smcResult.ob ? {
+        type: smcResult.ob.type || "OB",
+        topPrice: parseFloat((smcResult.ob.topPrice || 0).toFixed(2)),
+        bottomPrice: parseFloat((smcResult.ob.bottomPrice || 0).toFixed(2)),
+      } : null,
+      rsi,
+      rsiPeriod: config.RSI_PERIOD,
+      rsiStatus,
+      stochK,
+      stochD,
+      currentPrice: parseFloat(primary[primary.length - 1].close.toFixed(2)),
+      swingLow: swingLow ? parseFloat(swingLow.toFixed(2)) : null,
+      swingHigh: swingHigh ? parseFloat(swingHigh.toFixed(2)) : null,
+      overallSignal,
+      timestamp: new Date().toISOString(),
+    };
+
+    console.log(`[QuickScan] Signal: ${result.smcSignal} | RSI: ${result.rsi} | Confidence: ${result.smcConfidence}%`);
+
+    return result;
+  } catch (err) {
+    console.error("[QuickScan] Error:", err.message);
+    await sendMessage(targetChatId, `⚠️ *Quick Scan Error*\n_${err.message}_`);
+    return null;
+  }
+}
+
+// ──────────────────────────────────────────────────────────────
 //  BACKTEST ON DEMAND
 // ──────────────────────────────────────────────────────────────
 
@@ -157,6 +252,13 @@ async function startPolling() {
       await runScan(chatId);
     } else if (command === "status") {
       await runScan(chatId);
+    } else if (command === "quickscan") {
+      await sendMessage(chatId, "⚡ _Memulai quick scan SMC + RSI..._");
+      const result = await quickScan(chatId);
+      if (result) {
+        const { sendQuickScan } = require("./telegramBot");
+        await sendQuickScan(chatId, result, config.TIMEFRAME);
+      }
     } else if (command === "backtest") {
       await runBacktestOnDemand(chatId);
     }
